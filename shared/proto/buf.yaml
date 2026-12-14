@@ -1,0 +1,15 @@
+# buf workspace for shared/proto. The rules behind it are in README.md.
+#
+#   buf lint                                        lint
+#   buf breaking --against '../../.git#branch=main,subdir=shared/proto'
+#
+# The Gradle build runs both: bufLint, and bufBreakingAgainstMain.
+version: v2
+modules:
+  - path: src/main/proto
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package voidchat.canary.v1;
+
+option java_multiple_files = true;
+option java_package = "org.voidchat.proto.canary.v1";
+
+// The value type of the canary.events topic.
+message CanaryEvent {
+  oneof event {
+    Pinged pinged = 1;
+  }
+}
+
+// A ping was posted through the canary's REST API.
+message Pinged {
+  // Snowflake id of the ping; its timestamp is when it was posted.
+  fixed64 id = 1;
+  fixed64 user_id = 2;
+  string text = 3;
+}

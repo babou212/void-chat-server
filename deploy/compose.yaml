@@ -1,0 +1,79 @@
+# Local infrastructure for development. Services run on the host, each as its own process, and reach
+# these on localhost. Image tags must match server/common's Images.kt; ComposeTest checks that they do.
+#
+#   docker compose -f deploy/compose.yaml up -d
+#
+# Host ports can be moved with POSTGRES_PORT, KAFKA_PORT and REDIS_PORT.
+name: voidchat
+
+services:
+  postgres:
+    image: postgres:18
+    # Every service keeps a pool, and messaging one per shard; the default of 100 runs out early.
+    command: ["postgres", "-c", "max_connections=500"]
+    environment:
+      POSTGRES_USER: voidchat
+      POSTGRES_PASSWORD: voidchat
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18 images keep data under a versioned directory below /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: while the init scripts run, the entrypoint's temporary server listens only on the Unix socket,
+      # so a socket check would report healthy before the databases exist.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U voidchat -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka-native:4.4.0
+    environment:
+      CLUSTER_ID: vOidChAtDevKafkaCluster0
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_PORT:-9092},DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LOG_DIRS: /home/appuser/kraft-logs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Services declare their topics; a typo should fail, not create a topic.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+    volumes:
+      # Mounted on the image's home directory so the volume is owned by the image's non-root user.
+      - kafka-data:/home/appuser
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  kafka-data:
+  redis-data:

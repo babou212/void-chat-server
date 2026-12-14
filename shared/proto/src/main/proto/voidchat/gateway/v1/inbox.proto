@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package voidchat.gateway.v1;
+
+option java_multiple_files = true;
+option java_package = "org.voidchat.proto.gateway.v1";
+
+// The value type of the gateway.inbox topic: one event, already rendered to client JSON by fanout, for the
+// sessions of the gateway node that owns the partition. The node wraps json with each session's sequence
+// number and sends it without serializing again.
+message InboxRecord {
+  // Id of the source event, a UUIDv7 as 16 big-endian bytes. fanout delivers at least once, so a node drops
+  // an id it has already delivered.
+  bytes event_id = 1;
+  // The dispatch event name the client sees, such as MESSAGE_CREATE.
+  string type = 2;
+  // The client payload: UTF-8 JSON, rendered once by fanout.
+  bytes json = 3;
+  // Which of the node's sessions it is for.
+  Audience audience = 4;
+  // How the node decides whether a session in the audience gets it.
+  Kind kind = 5;
+  // Who it mentions, so a session that has the guild in the background still gets a mention.
+  Mentions mentions = 6;
+}
+
+message Audience {
+  // The sessions of a list of users.
+  message Users {
+    repeated fixed64 user_ids = 1;
+  }
+
+  // Every session in a guild.
+  message Guild {
+    fixed64 guild_id = 1;
+  }
+
+  // Sessions in a guild that can see a channel.
+  message Channel {
+    fixed64 guild_id = 1;
+    fixed64 channel_id = 2;
+  }
+
+  oneof to {
+    Users users = 1;
+    Guild guild = 2;
+    Channel channel = 3;
+  }
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  // State: always delivered.
+  KIND_STATE = 1;
+  // Activity: messages, reactions, typing.
+  KIND_ACTIVITY = 2;
+  // Presence: only to sessions with the guild open.
+  KIND_PRESENCE = 3;
+  // Member-list row changes: only to sessions watching those rows.
+  KIND_MEMBER_LIST = 4;
+}
+
+message Mentions {
+  repeated fixed64 user_ids = 1;
+  repeated fixed64 role_ids = 2;
+  bool everyone = 3;
+}

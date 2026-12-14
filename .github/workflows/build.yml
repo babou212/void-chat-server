@@ -1,0 +1,50 @@
+# Read by both GitHub Actions and Forgejo Actions (Forgejo falls back to .github/workflows).
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The protobuf breaking-change check compares with earlier commits, so it needs the history.
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      # bufBreakingAgainstMain compares with the local main branch; a pull request checkout has only origin/main.
+      - name: Make main available to the protobuf breaking-change check
+        run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+      - uses: gradle/actions/setup-gradle@v5
+      # Testcontainers and the compose test use the runner's Docker.
+      - name: Build
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # On a push to main, main already contains the change, so compare the contracts with the commit before
+          # the push instead. A first push (no earlier commit) falls back to the default.
+          if [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            ./gradlew build "-Pvoidchat.buf.against=.git#ref=$BEFORE,subdir=shared/proto"
+          else
+            ./gradlew build
+          fi
+      - name: Keep test reports of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 7

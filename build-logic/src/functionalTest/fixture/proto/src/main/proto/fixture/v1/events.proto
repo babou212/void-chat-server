@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+option java_multiple_files = true;
+option java_package = "org.voidchat.fixture.v1";
+
+message Pinged {
+  fixed64 id = 1;
+  string text = 2;
+}
