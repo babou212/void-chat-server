@@ -22,5 +22,7 @@ rootProject.name = "void-chat-server"
 
 include(
     ":shared:proto",
+    ":shared:protocol",
+    ":shared:protocol-mappers",
     ":server:common",
 )

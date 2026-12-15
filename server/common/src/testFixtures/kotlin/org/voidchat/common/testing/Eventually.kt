@@ -1,0 +1,28 @@
+package org.voidchat.common.testing
+
+import kotlinx.coroutines.delay
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/** Checks [condition] every [interval] until it holds or [timeout] has passed, and returns whether it held. */
+suspend fun eventually(
+    timeout: Duration,
+    interval: Duration = 50.milliseconds,
+    condition: suspend () -> Boolean,
+): Boolean = pollUntil(TimeSource.Monotonic.markNow() + timeout, interval, condition)
+
+private tailrec suspend fun pollUntil(
+    deadline: TimeMark,
+    interval: Duration,
+    condition: suspend () -> Boolean,
+): Boolean =
+    when {
+        condition() -> true
+        deadline.hasPassedNow() -> false
+        else -> {
+            delay(interval)
+            pollUntil(deadline, interval, condition)
+        }
+    }

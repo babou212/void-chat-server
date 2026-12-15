@@ -52,7 +52,9 @@ class TestInfraTest {
     @Test
     fun `talks to Redis`() {
         val properties = TestInfra.properties("sample")
-        val uri = "redis://${properties.getValue("spring.data.redis.host")}:${properties.getValue("spring.data.redis.port")}"
+        val uri = properties.getValue("voidchat.redis.state.url")
+        // One instance serves both roles here, as in development.
+        assertEquals(uri, properties.getValue("voidchat.redis.cache.url"))
         RedisClient.create(uri).use { client ->
             client.connect().use { connection ->
                 connection.sync().set("sample", "value")

@@ -6,6 +6,7 @@ plugins {
 dependencies {
     implementation(plugin(libs.plugins.kotlin.jvm))
     implementation(plugin(libs.plugins.kotlin.spring))
+    implementation(plugin(libs.plugins.kotlin.serialization))
     implementation(plugin(libs.plugins.spring.boot))
     implementation(plugin(libs.plugins.ktlint))
     implementation(plugin(libs.plugins.protobuf))
