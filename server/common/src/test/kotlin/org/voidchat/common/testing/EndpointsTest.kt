@@ -28,8 +28,8 @@ class EndpointsTest {
                 "spring.flyway.user" to "u",
                 "spring.flyway.password" to "p",
                 "spring.kafka.bootstrap-servers" to "kafka:9092",
-                "spring.data.redis.host" to "cache",
-                "spring.data.redis.port" to "6380",
+                "voidchat.redis.cache.url" to "redis://cache:6380",
+                "voidchat.redis.state.url" to "redis://cache:6380",
             ),
             endpoints.springProperties("canary"),
         )

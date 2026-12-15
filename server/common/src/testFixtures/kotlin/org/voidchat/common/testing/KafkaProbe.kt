@@ -3,6 +3,7 @@ package org.voidchat.common.testing
 import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.admin.AdminClientConfig
 import org.apache.kafka.clients.admin.NewTopic
+import org.apache.kafka.clients.admin.OffsetSpec
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -52,11 +53,21 @@ class KafkaProbe(
             ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG to false,
         )
 
+    /**
+     * Creates [topic] and returns once the broker leads every partition. The admin call returns when the controller has
+     * recorded the topic, but under load the broker can take seconds more to lead a new partition, and sends in that
+     * window fail with NOT_LEADER_OR_FOLLOWER. Asking each partition's leader for its end offset waits that out without
+     * writing anything, because the admin client retries that error.
+     */
     fun createTopic(
         topic: String,
         partitions: Int = 1,
     ) {
         admin.createTopics(listOf(NewTopic(topic, partitions, 1.toShort()))).all().get(30, TimeUnit.SECONDS)
+        admin
+            .listOffsets((0 until partitions).associate { TopicPartition(topic, it) to OffsetSpec.latest() })
+            .all()
+            .get(30, TimeUnit.SECONDS)
     }
 
     /**

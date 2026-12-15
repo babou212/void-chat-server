@@ -20,7 +20,10 @@ fun Endpoints.jdbcUrl(database: String): String = "jdbc:postgresql://$postgresHo
 
 fun Endpoints.r2dbcUrl(database: String): String = "r2dbc:postgresql://$postgresHost:$postgresPort/$database"
 
-/** The Spring Boot properties that point a service at [database] and at the shared Kafka and Redis. */
+/** The Redis URI of the shared instance, which serves both Redis roles in tests as in development. */
+fun Endpoints.redisUrl(): String = "redis://$redisHost:$redisPort"
+
+/** The Spring Boot properties that point a service at [database] and at the shared Kafka and Redis (both roles). */
 fun Endpoints.springProperties(database: String): Map<String, String> =
     mapOf(
         "spring.r2dbc.url" to r2dbcUrl(database),
@@ -30,6 +33,6 @@ fun Endpoints.springProperties(database: String): Map<String, String> =
         "spring.flyway.user" to postgresUser,
         "spring.flyway.password" to postgresPassword,
         "spring.kafka.bootstrap-servers" to kafkaBootstrapServers,
-        "spring.data.redis.host" to redisHost,
-        "spring.data.redis.port" to redisPort.toString(),
+        "voidchat.redis.cache.url" to redisUrl(),
+        "voidchat.redis.state.url" to redisUrl(),
     )

@@ -9,6 +9,8 @@ build/
 *.iml
 .vscode/
 out/
+# Eclipse and VS Code Java compile into bin/
+bin/
 
 # OS
 .DS_Store

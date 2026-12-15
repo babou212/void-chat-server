@@ -13,7 +13,8 @@ val forbiddenTerms =
         root = layout.projectDirectory
         sources.from(
             fileTree(layout.projectDirectory) {
-                exclude("**/build/**", "**/.gradle/**", "**/.kotlin/**", ".git/**", ".idea/**", "**/*.jar")
+                // bin/ is where Eclipse and VS Code Java compile to; it is ignored by git and rewritten while builds run.
+                exclude("**/build/**", "**/bin/**", "**/.gradle/**", "**/.kotlin/**", ".git/**", ".idea/**", "**/*.jar")
             },
         )
         // Product names this codebase never refers to, in code, comments, docs or tests.

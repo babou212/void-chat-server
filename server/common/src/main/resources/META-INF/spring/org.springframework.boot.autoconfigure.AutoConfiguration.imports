@@ -1,0 +1,9 @@
+org.voidchat.common.migration.CommonMigrationsAutoConfiguration
+org.voidchat.common.outbox.OutboxAutoConfiguration
+org.voidchat.common.redis.RedisAutoConfiguration
+org.voidchat.common.security.TokenValidationAutoConfiguration
+org.voidchat.common.security.ReactiveResourceServerAutoConfiguration
+org.voidchat.common.web.ProtocolJsonAutoConfiguration
+org.voidchat.common.web.ReactiveWebChassisAutoConfiguration
+org.voidchat.common.kafka.EventConsumersAutoConfiguration
+org.voidchat.common.idempotency.IdempotencyAutoConfiguration
