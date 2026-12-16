@@ -7,6 +7,7 @@ import arrow.core.raise.ensureNotNull
 import com.google.protobuf.InvalidProtocolBufferException
 import org.voidchat.common.events.EventIdError
 import org.voidchat.common.events.eventIdOf
+import org.voidchat.common.observability.parseTraceParent
 import org.voidchat.proto.gateway.v1.Audience
 import org.voidchat.proto.gateway.v1.InboxRecord
 import org.voidchat.protocol.Snowflake
@@ -23,12 +24,16 @@ sealed interface Recipients {
     data object Other : Recipients
 }
 
-/** An inbox record ready to deliver: [json] is decoded from UTF-8 once and shared by every session that gets it. */
+/**
+ * An inbox record ready to deliver: [json] is decoded from UTF-8 once and shared by every session that gets it.
+ * [traceParent] is the trace the record was written in, from its traceparent header, when it carried a valid one.
+ */
 data class InboxDelivery(
     val eventId: UUID,
     val type: String,
     val json: String,
     val recipients: Recipients,
+    val traceParent: String? = null,
 )
 
 /** Why an inbox record cannot be delivered. With no consumer group there is no dead-letter topic: it is counted and skipped. */
@@ -53,8 +58,14 @@ sealed interface InboxRecordError {
     data object MissingJson : InboxRecordError
 }
 
-/** The delivery a Kafka record's value, [bytes], describes, or why there is none. */
-fun inboxDeliveryOf(bytes: ByteArray?): Either<InboxRecordError, InboxDelivery> =
+/**
+ * The delivery a Kafka record's value, [bytes], describes, or why there is none. A [traceParent] header that does not
+ * parse is left out: the record is still delivered, in a trace of its own.
+ */
+fun inboxDeliveryOf(
+    bytes: ByteArray?,
+    traceParent: String? = null,
+): Either<InboxRecordError, InboxDelivery> =
     either {
         val value = ensureNotNull(bytes) { InboxRecordError.NoValue }
         val record =
@@ -62,7 +73,7 @@ fun inboxDeliveryOf(bytes: ByteArray?): Either<InboxRecordError, InboxDelivery> 
                 .catchOrThrow<InvalidProtocolBufferException, InboxRecord> { InboxRecord.parseFrom(value) }
                 .mapLeft { failure -> InboxRecordError.NotInboxRecord(failure.message ?: failure.javaClass.simpleName) }
                 .bind()
-        inboxDeliveryOf(record).bind()
+        inboxDeliveryOf(record).bind().copy(traceParent = traceParent?.takeIf { parseTraceParent(it).isRight() })
     }
 
 /** The delivery [record] describes, or why there is none. */

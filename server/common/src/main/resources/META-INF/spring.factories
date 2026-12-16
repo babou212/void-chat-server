@@ -1,2 +1,5 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-org.voidchat.common.security.DefaultAudienceEnvironmentPostProcessor
+org.voidchat.common.security.DefaultAudienceEnvironmentPostProcessor,\
+org.voidchat.common.grpc.GrpcPortEnvironmentPostProcessor,\
+org.voidchat.common.web.ServletDefaultsEnvironmentPostProcessor,\
+org.voidchat.common.observability.ObservabilityDefaultsEnvironmentPostProcessor

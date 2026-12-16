@@ -26,6 +26,8 @@ include(
     ":shared:protocol-mappers",
     ":server:common",
     ":server:canary",
+    ":server:mvc-sample",
+    ":server:edge",
     ":server:fanout",
     ":server:gateway",
     ":server:e2e",

@@ -16,6 +16,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.core)
     // Reads the routing registry directly.
     testImplementation(libs.lettuce.core)
+    // The OTLP receiver that collects the services' spans decodes OpenTelemetry's protobuf messages.
+    testImplementation(libs.opentelemetry.proto)
 }
 
 // The services under test, built by their own projects and resolved as artifacts.

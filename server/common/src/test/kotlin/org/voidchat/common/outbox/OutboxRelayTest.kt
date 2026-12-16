@@ -23,6 +23,7 @@ import org.voidchat.common.testing.eventually
 import org.voidchat.common.testing.whilePaused
 import org.voidchat.proto.canary.v1.CanaryEvent
 import java.time.Clock
+import java.util.UUID
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -71,6 +72,25 @@ class OutboxRelayTest
                     assertTrue(meters.counter("voidchat.outbox.published").count() > publishedBefore)
                     assertTrue((meters.find(OutboxTelemetry.OBSERVATION).timer()?.count() ?: 0) > 0)
                 }
+            }
+
+        @Test
+        fun `the backlog counts the rows waiting and how long the oldest has waited`() =
+            runBlocking<Unit> {
+                val later = clock.instant().plusSeconds(5)
+
+                // Read inside the appending transaction, where the relay cannot take the rows, and rolled back: the
+                // topics do not exist.
+                val backlog =
+                    transactions.executeAndAwait { transaction ->
+                        db.appendOutbox("backlog-${UUID.randomUUID()}", null, pinged(1))
+                        db.appendOutbox("backlog-${UUID.randomUUID()}", null, pinged(2))
+                        db.readOutboxBacklog { later }.also { transaction.setRollbackOnly() }
+                    }
+
+                assertTrue(backlog.rows >= 2, "Expected at least the 2 rows appended, got ${backlog.rows}")
+                // The rows' age is measured from Postgres's clock, which may be a little ahead of this one.
+                assertTrue(backlog.oldestAge >= java.time.Duration.ofSeconds(4), "Expected an age of about 5 s, got ${backlog.oldestAge}")
             }
 
         @Test

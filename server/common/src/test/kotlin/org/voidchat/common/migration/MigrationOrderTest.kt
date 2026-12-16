@@ -30,7 +30,7 @@ class MigrationOrderTest {
 
         assertEquals(listOf("0.9"), upgraded.migrations.map { it.version })
         assertEquals(
-            listOf("0.1", "0.2", "1", "0.9"),
+            listOf("0.1", "0.2", "0.3", "1", "0.9"),
             // The schema Flyway created comes first, without a version.
             flyway(SERVICE, LATE_COMMON).info().applied().mapNotNull { it.version?.version },
         )

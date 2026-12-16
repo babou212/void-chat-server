@@ -1,0 +1,128 @@
+server:
+  port: 8080
+  request:
+    header:
+      forwarded:
+        # edge finds the client address itself, believing X-Forwarded-For from its trusted proxies only (ClientAddress.kt).
+        # Without this, on a cloud platform Boot detects (Kubernetes, from any pod's environment) the web server would
+        # take the client address from the first X-Forwarded-For entry of any client, and limits per address would be
+        # one forged header away.
+        strategy: none
+
+management:
+  server:
+    # The actuator (health probes, prometheus) on a port of its own, which is never published: edge's public port
+    # serves no /actuator, on either host.
+    port: 8081
+  endpoint:
+    health:
+      group:
+        readiness:
+          # Redis is no member: edge limits in memory while Redis is down, and all instances share one Redis, so its
+          # outage must not take every edge out of the load balancer.
+          include: readinessState
+
+spring:
+  application:
+    name: edge
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # identity's key set by its internal address, and its public name (see ReactiveResourceServerAutoConfiguration).
+          jwk-set-uri: http://localhost:8110/oauth2/jwks
+          issuer-uri: http://localhost:8110
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # edge decides the forwarded headers itself (HeaderHygiene.kt), so the gateway's own filters are off; the
+          # gateway then only removes Forwarded and X-Forwarded-* before edge's filter sets X-Forwarded-For.
+          forwarded:
+            enabled: false
+          x-forwarded:
+            enabled: false
+          httpclient:
+            # A service that cannot be reached within this is 503 upstream_unavailable.
+            connect-timeout: 2000
+          global-filter:
+            # WebSocket traffic never passes through edge: an Upgrade request goes on as a plain HTTP request, which
+            # loses its Upgrade header like every hop-by-hop header, instead of becoming a tunnel past edge's limits.
+            websocket-routing:
+              enabled: false
+
+voidchat:
+  # edge makes no ids, so it takes no worker number.
+  ids:
+    enabled: false
+  redis:
+    # The rate limits' buckets, shared by every edge instance.
+    state:
+      url: redis://localhost:6379
+  edge:
+    # The sign-in host, routed to identity as a whole (auth.<domain> in production).
+    auth-host: auth.localhost
+    auth-uri: http://localhost:8110
+    gateway-url: ws://localhost:8090/gateway
+    default-timeout: 10s
+    max-body: 1MB
+    # Proxies in front of edge whose X-Forwarded-For is believed, as addresses or CIDR ranges.
+    trusted-proxies: []
+    # No browser page may call the API unless its origin is listed here.
+    cors:
+      allowed-origins: []
+    # The route table, matched from the top, most specific first. Each service ticket adds its rows.
+    routes:
+      - id: canary
+        paths: [/api/v1/canary/**]
+        uri: http://localhost:8101
+      - id: identity
+        paths: [/api/v1/auth/**]
+        uri: http://localhost:8110
+    # Starting values (VOID-017): bots get their own table later.
+    rate-limits:
+      global-per-user: 50/1s
+      # Anonymous requests to routes without a bucket of their own.
+      public-per-address: 120/1m
+      # Requests whose bearer token edge refuses.
+      invalid-token: 30/1m
+      # Named buckets. key is address, user or user-and-variable (with variable naming a path variable of path); host
+      # is api (the default) or auth.
+      buckets:
+        - name: messages.send
+          key: user-and-variable
+          variable: channel
+          rate: 5/5s
+          method: POST
+          path: /api/v1/channels/{channel}/messages
+        # Sign-in routes, per address. Limits per account are identity's.
+        - name: auth.login
+          key: address
+          rate: 5/1m
+          host: auth
+          method: POST
+          path: /login
+        - name: auth.register
+          key: address
+          rate: 3/1h
+          method: POST
+          path: /api/v1/auth/register
+        - name: auth.recovery
+          key: address
+          rate: 3/1h
+          host: auth
+          method: POST
+          path: /ott/generate
+        # Generous, as mobile networks put many people behind one address.
+        - name: oauth2.register
+          key: address
+          rate: 60/1h
+          host: auth
+          method: POST
+          path: /oauth2/register
+        - name: oauth2.token
+          key: address
+          rate: 600/1m
+          host: auth
+          method: POST
+          path: /oauth2/token

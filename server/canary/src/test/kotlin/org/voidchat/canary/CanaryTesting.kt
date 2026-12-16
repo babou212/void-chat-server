@@ -10,6 +10,7 @@ import org.springframework.r2dbc.core.flow
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.voidchat.common.events.Topics
 import org.voidchat.common.events.toEventKey
+import org.voidchat.common.observability.TRACE_PARENT_HEADER
 import org.voidchat.common.testing.KafkaProbe
 import org.voidchat.common.testing.ProbeRecord
 import org.voidchat.common.testing.TestIssuer
@@ -37,15 +38,21 @@ fun newUserId(): Snowflake = Snowflake(Random.nextLong(1, Long.MAX_VALUE))
 /** The JSON body of a ping with [text], as an app sends it. */
 fun pingRequest(text: String): String = ProtocolJson.encodeToString(CreateCanaryPingRequest.serializer(), CreateCanaryPingRequest(text))
 
-/** Posts a ping with [text] as [userId], with a valid token from [TestIssuer.shared]. */
+/**
+ * Posts a ping with [text] as [userId], with a valid token from [TestIssuer.shared], and in the trace [traceParent]
+ * names when one is given.
+ */
 fun WebTestClient.postPing(
     userId: Snowflake,
     text: String,
+    traceParent: String? = null,
 ): WebTestClient.ResponseSpec =
     post()
         .uri(PINGS_PATH)
-        .headers { it.setBearerAuth(TestIssuer.shared.token(userId.value)) }
-        .contentType(MediaType.APPLICATION_JSON)
+        .headers { headers ->
+            headers.setBearerAuth(TestIssuer.shared.token(userId.value))
+            traceParent?.let { headers.set(TRACE_PARENT_HEADER, it) }
+        }.contentType(MediaType.APPLICATION_JSON)
         .bodyValue(pingRequest(text))
         .exchange()
 
@@ -120,6 +127,9 @@ fun canaryEvents(timeout: Duration = 3.seconds): List<ProbeRecord> = KafkaProbe(
 
 /** The records on `canary.events` keyed by [userId]. */
 fun publishedFor(userId: Snowflake): List<ProbeRecord> = canaryEvents().filter { it.key().contentEquals(userId.toEventKey()) }
+
+/** The traceparent header of this record, if it has one. */
+fun ProbeRecord.traceParent(): String? = headers().lastHeader(TRACE_PARENT_HEADER)?.value()?.decodeToString()
 
 /** The `Pinged` event in this record. */
 fun ProbeRecord.pinged(): Pinged = CanaryEvent.parseFrom(value()).pinged

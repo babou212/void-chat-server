@@ -6,6 +6,8 @@ import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringSerializer
 import org.voidchat.common.events.EventHeaders
 import org.voidchat.common.events.Topics
+import org.voidchat.common.observability.TRACE_PARENT_HEADER
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
@@ -40,6 +42,40 @@ class OutboxMappingTest {
             row.createdAt.right(),
             EventHeaders.decodeOccurredAt(record.headers().lastHeader(EventHeaders.OCCURRED_AT)?.value()),
         )
+    }
+
+    @Test
+    fun `a row appended in a trace becomes a record with a traceparent header, which the relay's span may replace`() {
+        val traced = row.copy(traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+
+        val own =
+            traced
+                .toProducerRecord()
+                .headers()
+                .lastHeader(TRACE_PARENT_HEADER)
+                ?.value()
+                ?.decodeToString()
+        val replaced =
+            traced
+                .toProducerRecord("00-4bf92f3577b34da6a3ce929d0e0e4736-b7ad6b7169203331-01")
+                .headers()
+                .lastHeader(TRACE_PARENT_HEADER)
+                ?.value()
+                ?.decodeToString()
+
+        assertEquals(traced.traceParent, own)
+        assertEquals("00-4bf92f3577b34da6a3ce929d0e0e4736-b7ad6b7169203331-01", replaced)
+        assertNull(row.toProducerRecord().headers().lastHeader(TRACE_PARENT_HEADER))
+        assertNotEquals(row, traced)
+    }
+
+    @Test
+    fun `the backlog's age is how long its oldest row has waited, zero when there is none or the clocks disagree`() {
+        val now = Instant.parse("2026-12-15T19:30:10Z")
+
+        assertEquals(OutboxBacklog(3, Duration.ofSeconds(10)), outboxBacklogOf(3, Instant.parse("2026-12-15T19:30:00Z"), now))
+        assertEquals(OutboxBacklog(0, Duration.ZERO), outboxBacklogOf(0, null, now))
+        assertEquals(OutboxBacklog(1, Duration.ZERO), outboxBacklogOf(1, Instant.parse("2026-12-15T19:30:11Z"), now))
     }
 
     @Test

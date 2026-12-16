@@ -198,7 +198,7 @@ class OutboxRelay(
     ): Either<PublishFailed, Unit> =
         telemetry.batch(batch.size) {
             either {
-                producer.publish(batch.map(OutboxRow::toProducerRecord)).bind()
+                producer.publish(batch, telemetry).bind()
                 within(queryTimeout) { db.deleteOutbox(batch.map(OutboxRow::id)) }
                 telemetry.published(batch.map(OutboxRow::createdAt), clock.instant())
             }
@@ -275,11 +275,22 @@ private suspend fun <A : Any> within(
 ): A = withTimeoutOrNull(timeout) { query() } ?: throw LeaderConnectionUnresponsive(timeout)
 
 /**
- * Sends every record, then waits for every acknowledgement, failed or not, so that nothing from this batch is still
- * in flight when the caller decides what to do next.
+ * Sends the record of every row, each in the trace its row was appended in ([OutboxTelemetry.publishing]), then waits
+ * for every acknowledgement, failed or not, so that nothing from this batch is still in flight when the caller decides
+ * what to do next.
  */
-internal suspend fun <K, V> Producer<K, V>.publish(records: List<ProducerRecord<K, V>>): Either<PublishFailed, List<RecordMetadata>> {
-    val acknowledgements = records.map { sendAcknowledged(it) }
+internal suspend fun Producer<ByteArray?, ByteArray>.publish(
+    rows: List<OutboxRow>,
+    telemetry: OutboxTelemetry,
+): Either<PublishFailed, List<RecordMetadata>> =
+    awaitAll(
+        rows.map { row ->
+            telemetry.publishing(row.traceParent) { traceParent -> sendAcknowledged(row.toProducerRecord(traceParent)) }
+        },
+    )
+
+/** Waits for every acknowledgement, failed or not; the first failure, if any, is the outcome. */
+private suspend fun awaitAll(acknowledgements: List<CompletableFuture<RecordMetadata>>): Either<PublishFailed, List<RecordMetadata>> {
     val outcomes = acknowledgements.map { acknowledgement -> Either.catch { acknowledgement.await() } }
     return either { outcomes.map { it.mapLeft(::PublishFailed).bind() } }
 }

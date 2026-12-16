@@ -10,7 +10,8 @@ import org.voidchat.protocol.ProblemBody
 /**
  * What an error becomes on the wire, before it is written: the status, the stable [code], a [detail] fit for the
  * caller, the invalid fields of a validation error, and any headers the error asks for (such as `Allow`). Plain
- * data, so the mapping from exceptions to problems stays a pure function.
+ * data, so the mapping from exceptions to problems stays a pure function. A rate-limit refusal also carries
+ * [retryAfter] (seconds) and [global] (see [ProblemBody]).
  */
 data class Problem(
     val status: Int,
@@ -18,6 +19,8 @@ data class Problem(
     val detail: String,
     val errors: List<FieldError> = emptyList(),
     val headers: Map<String, List<String>> = emptyMap(),
+    val retryAfter: Double? = null,
+    val global: Boolean? = null,
 )
 
 /**
@@ -67,6 +70,8 @@ fun Problem.toBody(instance: String?): ProblemBody =
         detail = detail,
         instance = instance,
         errors = errors,
+        retryAfter = retryAfter,
+        global = global,
     )
 
 /** The reason phrase of [status], as RFC 9457 asks of the title when the type is `about:blank`. */

@@ -50,6 +50,26 @@ class ProtocolJsonTest {
     }
 
     @Test
+    fun `a rate-limit problem says when to retry and whether the limit is global`() {
+        val problem =
+            ProblemBody(
+                type = "about:blank",
+                title = "Too Many Requests",
+                status = 429,
+                code = "rate_limited",
+                retryAfter = 0.25,
+                global = false,
+            )
+        val json = ProtocolJson.encodeToString(ProblemBody.serializer(), problem)
+
+        assertEquals(
+            """{"type":"about:blank","title":"Too Many Requests","status":429,"code":"rate_limited","retry_after":0.25,"global":false}""",
+            json,
+        )
+        assertEquals(problem, ProtocolJson.decodeFromString(ProblemBody.serializer(), json))
+    }
+
+    @Test
     fun `a validation problem lists its fields`() {
         val problem =
             ProblemBody(

@@ -33,23 +33,25 @@ class Spine private constructor(
 
     companion object {
         /**
-         * Starts the spine and returns once every service reports UP. canary declares canary.events, which fanout
-         * reads, so fanout starts once canary is up; the gateway nodes start beside canary.
+         * Starts the spine, every service with [settings] on top of its own, and returns once every service reports
+         * UP. canary declares canary.events, which fanout reads, so fanout starts once canary is up; the gateway nodes
+         * start beside canary.
          */
-        suspend fun start(): Spine {
-            val issuer = TestIssuer.shared.properties()
+        suspend fun start(settings: Map<String, String> = emptyMap()): Spine {
+            // Every service trusts the shared issuer, and gets the caller's settings.
+            val shared = TestIssuer.shared.properties() + settings
             val endpoints = TestInfra.endpoints
             val (canary, gatewayA, gatewayB) =
                 startAll(
                     listOf(
-                        ServiceSpec("canary", serviceJar("canary"), freePort(), TestInfra.properties(CANARY_DATABASE) + issuer),
-                        gatewaySpec("gateway-a", endpoints, issuer),
-                        gatewaySpec("gateway-b", endpoints, issuer),
+                        ServiceSpec("canary", serviceJar("canary"), freePort(), TestInfra.properties(CANARY_DATABASE) + shared),
+                        gatewaySpec("gateway-a", endpoints, shared),
+                        gatewaySpec("gateway-b", endpoints, shared),
                     ),
                 )
             val fanout =
                 listOf(canary, gatewayA, gatewayB).closeOnFailure {
-                    startAll(listOf(ServiceSpec("fanout", serviceJar("fanout"), freePort(), fanoutSettings(endpoints) + issuer))).single()
+                    startAll(listOf(ServiceSpec("fanout", serviceJar("fanout"), freePort(), fanoutSettings(endpoints) + shared))).single()
                 }
             return Spine(canary, fanout, gatewayA, gatewayB)
                 .also { spine -> println("Spine started; service logs: ${spine.services.map(ServiceProcess::log)}") }
@@ -58,10 +60,10 @@ class Spine private constructor(
         private fun gatewaySpec(
             name: String,
             endpoints: Endpoints,
-            issuer: Map<String, String>,
+            shared: Map<String, String>,
         ): ServiceSpec {
             val port = freePort()
-            return ServiceSpec(name, serviceJar("gateway"), port, gatewaySettings(endpoints, port) + issuer)
+            return ServiceSpec(name, serviceJar("gateway"), port, gatewaySettings(endpoints, port) + shared)
         }
     }
 }

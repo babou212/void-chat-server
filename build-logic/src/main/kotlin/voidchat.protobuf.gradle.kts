@@ -6,8 +6,9 @@ import org.voidchat.buildlogic.catalog
 import org.voidchat.buildlogic.lib
 import org.voidchat.buildlogic.version
 
-// A library of protobuf contracts: Java classes and the Kotlin DSL from src/main/proto, buf lint and format,
-// and a breaking-change check against the main branch.
+// A library of protobuf contracts: Java classes and the Kotlin DSL from src/main/proto, grpc-java's service classes and
+// grpc-kotlin's coroutine stubs for every service, buf lint and format, and a breaking-change check against the main
+// branch.
 plugins {
     id("voidchat.kotlin-library")
     id("com.google.protobuf")
@@ -17,16 +18,33 @@ plugins {
 dependencies {
     api(catalog.lib("protobuf-java"))
     api(catalog.lib("protobuf-kotlin"))
+    // What the generated service code compiles against, and what a service needs to call or serve it.
+    api(catalog.lib("grpc-protobuf"))
+    api(catalog.lib("grpc-stub"))
+    api(catalog.lib("grpc-kotlin-stub"))
 }
 
 protobuf {
     protoc {
         artifact = catalog.lib("protoc").get().let { "${it.module}:${it.version}" }
     }
+    plugins {
+        id("grpc") {
+            artifact = catalog.lib("grpc-java-generator").get().let { "${it.module}:${it.version}" }
+        }
+        id("grpckt") {
+            // grpc-kotlin's generator is a jar that protoc runs through a JVM, published under the jdk8 classifier.
+            artifact = catalog.lib("grpc-kotlin-generator").get().let { "${it.module}:${it.version}:jdk8@jar" }
+        }
+    }
     generateProtoTasks {
         all().configureEach {
             builtins {
                 id("kotlin")
+            }
+            plugins {
+                id("grpc")
+                id("grpckt")
             }
         }
     }

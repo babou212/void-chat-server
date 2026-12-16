@@ -3,6 +3,8 @@ package org.voidchat.common.security
 import arrow.core.left
 import arrow.core.right
 import org.springframework.security.oauth2.jwt.Jwt
+import org.voidchat.common.web.CommonErrorCodes
+import org.voidchat.common.web.Problem
 import org.voidchat.protocol.Snowflake
 import java.time.Instant
 import kotlin.test.Test
@@ -89,5 +91,21 @@ class PrincipalTest {
         listOf(42, listOf("api", 42), mapOf("api" to true)).forEach { scope ->
             assertEquals(PrincipalError.MalformedClaim("scope").left(), principalOf(everyClaim + ("scope" to scope)), scope.toString())
         }
+    }
+
+    @Test
+    fun `a malformed claim is refused as 401 invalid_token naming the claim`() {
+        val problem = PrincipalError.MalformedClaim("mfa").toProblem().problem
+
+        assertEquals(Problem(401, CommonErrorCodes.INVALID_TOKEN, "The access token's mfa claim is malformed."), problem)
+        assertEquals(
+            "sub",
+            PrincipalError
+                .InvalidSubject("x")
+                .toProblem()
+                .problem.detail
+                .substringAfter("token's ")
+                .substringBefore(" claim"),
+        )
     }
 }

@@ -3,9 +3,12 @@ package org.voidchat.common.web
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import org.springframework.beans.TypeMismatchException
 import org.springframework.context.MessageSourceResolvable
 import org.springframework.http.HttpStatus
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.util.ClassUtils
+import org.springframework.validation.BindException
 import org.springframework.validation.Errors
 import org.springframework.validation.ObjectError
 import org.springframework.validation.method.ParameterErrors
@@ -20,9 +23,13 @@ import org.voidchat.protocol.ProtocolJson
  * [ProblemExceptionHandler]'s.
  *
  * - a [ProblemException]: its own status, code, detail and fields;
- * - bean-validation and binding failures: 400 `validation_failed`, with every invalid field. A field's detail is
- *   bean validation's message for a constraint, and a fixed text for anything else, such as a value of the wrong
- *   type, whose message names Java types;
+ * - bean-validation and binding failures (WebFlux's [WebExchangeBindException], Spring MVC's
+ *   `MethodArgumentNotValidException`, a [BindException]): 400 `validation_failed`, with every invalid field. A field's
+ *   detail is bean validation's message for a constraint, and a fixed text for anything else, such as a value of the
+ *   wrong type, whose message names Java types;
+ * - what Spring MVC reports outside the [ErrorResponse] family: a body it cannot read
+ *   ([HttpMessageNotReadableException]) or a parameter of the wrong type ([TypeMismatchException]), 400 `bad_request`,
+ *   as WebFlux reports both;
  * - the rest of Spring's [ErrorResponse] family (`ResponseStatusException` and its subclasses): the status they
  *   carry, the code for it ([codeForStatus]), a fixed detail and their headers (`Allow`, `Accept`);
  * - anything else: 500 `internal_error` with a generic detail. Nothing of the exception reaches the caller.
@@ -31,10 +38,30 @@ fun problemOf(error: Throwable): Problem =
     when (error) {
         is ProblemException -> error.problem
         is WebExchangeBindException -> validationProblem(fieldErrorsOf(error.bindingResult))
+        is BindException -> validationProblem(fieldErrorsOf(error.bindingResult))
         is HandlerMethodValidationException -> validationProblem(fieldErrorsOf(error))
+        is HttpMessageNotReadableException, is TypeMismatchException -> problemOfStatus(HttpStatus.BAD_REQUEST.value())
         is ErrorResponse -> statusProblem(error.statusCode.value(), error.headers.headerSet().associate { it.key to it.value.toList() })
         else -> INTERNAL_ERROR
     }
+
+/**
+ * The problem of a framework error known only by its [status], such as one the servlet container reports: the code
+ * for the status ([codeForStatus]) and a fixed detail.
+ */
+fun problemOfStatus(status: Int): Problem = statusProblem(status, emptyMap())
+
+/** Whether [error], rendered as [problem], is a bug to log: a server error the service did not raise itself. Pure. */
+fun isUnexpected(
+    error: Throwable,
+    problem: Problem,
+): Boolean = problem.status >= HttpStatus.INTERNAL_SERVER_ERROR.value() && error !is ProblemException
+
+/** The problem of an error the servlet container reports: its exception's when it has one, else its [status]'s, else a 500. Pure. */
+fun containerProblem(
+    error: Throwable?,
+    status: Int?,
+): Problem = error?.let(::problemOf) ?: problemOfStatus(status ?: HttpStatus.INTERNAL_SERVER_ERROR.value())
 
 /** The code of a framework error with [status]. */
 fun codeForStatus(status: Int): String =

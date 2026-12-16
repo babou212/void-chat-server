@@ -13,6 +13,8 @@ import java.time.Duration
  * @property queryTimeout how long the relay waits for its own database connection to connect or to answer a query
  * (the lock attempt, LISTEN, a read, a delete). One that takes longer counts as a lost connection: the relay closes
  * it, stops leading if it led, and campaigns again.
+ * @property backlogInterval how often each instance samples the outbox's backlog for the `voidchat.outbox.backlog`
+ * and `voidchat.outbox.oldest.age` gauges.
  */
 @ConfigurationProperties("voidchat.outbox")
 data class OutboxProperties(
@@ -20,10 +22,12 @@ data class OutboxProperties(
     val batchSize: Int = 500,
     val pollInterval: Duration = Duration.ofSeconds(1),
     val queryTimeout: Duration = Duration.ofSeconds(10),
+    val backlogInterval: Duration = Duration.ofSeconds(10),
 ) {
     init {
         require(batchSize > 0) { "voidchat.outbox.batch-size must be positive, was $batchSize" }
         require(pollInterval.isPositive) { "voidchat.outbox.poll-interval must be positive, was $pollInterval" }
         require(queryTimeout.isPositive) { "voidchat.outbox.query-timeout must be positive, was $queryTimeout" }
+        require(backlogInterval.isPositive) { "voidchat.outbox.backlog-interval must be positive, was $backlogInterval" }
     }
 }

@@ -12,13 +12,17 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.voidchat.common.events.toEventKey
+import org.voidchat.common.observability.parseTraceParent
+import org.voidchat.common.observability.traceParentOf
 import org.voidchat.common.testing.TestInfra
 import org.voidchat.common.testing.TestIssuer
 import org.voidchat.common.web.CommonErrorCodes
 import org.voidchat.proto.canary.v1.pinged
 import org.voidchat.protocol.Snowflake
+import java.util.UUID
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.time.toJavaInstant
 
 /** The ping API on a real port, against real Postgres, Kafka and Redis, with tokens from [TestIssuer.shared]. */
@@ -62,6 +66,29 @@ class PingApiTest
                     },
                     records.single().pinged(),
                 )
+            }
+
+        @Test
+        fun `the record continues the trace of the request that posted the ping`() =
+            runBlocking<Unit> {
+                val user = newUserId()
+                val traceId = UUID.randomUUID().toString().replace("-", "")
+                val caller =
+                    traceParentOf(
+                        traceId,
+                        UUID
+                            .randomUUID()
+                            .toString()
+                            .replace("-", "")
+                            .take(16),
+                        sampled = true,
+                    )
+
+                client.postPing(user, "traced", traceParent = caller).expectCreatedPing()
+                db.awaitOutboxDrained()
+
+                val published = parseTraceParent(assertNotNull(publishedFor(user).single().traceParent())).getOrNull()
+                assertEquals(traceId, published?.traceId, "The record carries the caller's trace")
             }
 
         @Test

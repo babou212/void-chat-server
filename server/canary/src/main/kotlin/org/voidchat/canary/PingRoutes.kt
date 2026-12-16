@@ -3,6 +3,7 @@ package org.voidchat.canary
 import arrow.core.getOrElse
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.PropagationContextElement
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.r2dbc.core.DatabaseClient
@@ -34,9 +35,15 @@ class PingRoutes {
         transactions: TransactionalOperator,
     ): PingHandler = PingHandler(ids, db, transactions)
 
+    /**
+     * The handlers' coroutines carry the request's thread-local context (Spring's [PropagationContextElement]), as
+     * annotated suspend handlers do on their own: the request's observation stays current, so the ping's event is
+     * appended in the request's trace.
+     */
     @Bean
     fun pingRouter(handler: PingHandler): RouterFunction<ServerResponse> =
         coRouter {
+            context { PropagationContextElement() }
             POST(PINGS_PATH, handler::create)
         }
 }

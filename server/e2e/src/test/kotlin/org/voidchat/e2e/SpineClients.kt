@@ -8,6 +8,7 @@ import org.apache.kafka.clients.producer.RecordMetadata
 import org.voidchat.common.events.EventHeaders
 import org.voidchat.common.events.Topics
 import org.voidchat.common.events.toEventKey
+import org.voidchat.common.observability.TRACE_PARENT_HEADER
 import org.voidchat.common.redis.RegistryKeys
 import org.voidchat.common.testing.KafkaProbe
 import org.voidchat.common.testing.TestInfra
@@ -57,11 +58,15 @@ fun tokenFor(userId: Long): String = TestIssuer.shared.token(userId)
 suspend fun connectClient(url: URI): TestGatewayClient =
     TestGatewayClient.connect(url).getOrElse { refused -> fail("The gateway at $url refused the handshake: $refused") }
 
-/** Posts a ping with [text] to the canary at [canary] with [token], as an app does; fails the test unless it is created. */
+/**
+ * Posts a ping with [text] to the canary at [canary] with [token], as an app does, in the trace [traceParent] names
+ * when one is given; fails the test unless it is created.
+ */
 suspend fun HttpClient.postPing(
     canary: URI,
     token: String,
     text: String,
+    traceParent: String? = null,
 ): CanaryPingDto {
     val body = ProtocolJson.encodeToString(CreateCanaryPingRequest.serializer(), CreateCanaryPingRequest(text))
     val request =
@@ -69,6 +74,7 @@ suspend fun HttpClient.postPing(
             .newBuilder(canary.resolve(PINGS_PATH))
             .header("Authorization", "Bearer $token")
             .header("Content-Type", "application/json")
+            .apply { traceParent?.let { header(TRACE_PARENT_HEADER, it) } }
             .timeout(REQUEST_TIMEOUT.toJavaDuration())
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()

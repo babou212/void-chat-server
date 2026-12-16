@@ -4,6 +4,15 @@
 #   docker compose -f deploy/compose.yaml up -d
 #
 # Host ports can be moved with POSTGRES_PORT, KAFKA_PORT and REDIS_PORT.
+#
+# The observability profile adds an OpenTelemetry collector, Tempo (traces), Prometheus and Grafana (on
+# http://localhost:3000, with both as data sources). It is off by default:
+#
+#   docker compose -f deploy/compose.yaml --profile observability up -d
+#
+# Prometheus scrapes /actuator/prometheus of the services on the host, on their default ports. The services send
+# spans to the collector on localhost:4318 once started with voidchat.observability.export=true
+# (VOIDCHAT_OBSERVABILITY_EXPORT=true). Its image tags are pinned to a release; ComposeTest checks that they are.
 name: voidchat
 
 services:
@@ -72,6 +81,54 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      # OTLP over gRPC and over HTTP, where the services send their spans.
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:2.10.11
+    profiles: [observability]
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo/tempo.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      # The services run on the host.
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    profiles: [observability]
+    environment:
+      # Local only: no login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
 
 volumes:
   postgres-data:

@@ -2,6 +2,7 @@ package org.voidchat.fanout
 
 import io.lettuce.core.api.StatefulRedisConnection
 import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.observation.ObservationRegistry
 import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.clients.producer.KafkaProducer
 import org.springframework.beans.factory.ObjectProvider
@@ -27,7 +28,10 @@ class FanoutConfiguration {
     fun gatewayInbox(properties: GatewayInboxProperties): NewTopic = gatewayInboxTopic(properties.inboxPartitions)
 
     @Bean
-    fun fanoutTelemetry(meters: MeterRegistry): FanoutTelemetry = FanoutTelemetry(meters)
+    fun fanoutTelemetry(
+        meters: MeterRegistry,
+        observations: ObjectProvider<ObservationRegistry>,
+    ): FanoutTelemetry = FanoutTelemetry(meters, observations.getIfUnique { ObservationRegistry.NOOP })
 
     @Bean
     fun router(

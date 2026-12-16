@@ -1,0 +1,27 @@
+server:
+  port: 8199
+
+spring:
+  application:
+    name: mvc-sample
+  # Defaults for the local infrastructure of deploy/compose.yaml.
+  datasource:
+    url: jdbc:postgresql://localhost:5432/mvc_sample
+    username: voidchat
+    password: voidchat
+  # The outbox relay's own small pool, next to Hikari, on the same database: identity runs the same way (VOID-103).
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/mvc_sample
+    username: voidchat
+    password: voidchat
+    pool:
+      initial-size: 1
+      max-size: 2
+  kafka:
+    bootstrap-servers: localhost:9092
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8110/oauth2/jwks
+          issuer-uri: http://localhost:8110

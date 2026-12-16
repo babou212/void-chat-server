@@ -11,18 +11,27 @@ suspend fun eventually(
     timeout: Duration,
     interval: Duration = 50.milliseconds,
     condition: suspend () -> Boolean,
-): Boolean = pollUntil(TimeSource.Monotonic.markNow() + timeout, interval, condition)
+): Boolean = eventuallyFound(timeout, interval) { Unit.takeIf { condition() } } != null
 
-private tailrec suspend fun pollUntil(
+/** Calls [find] every [interval] until it finds something or [timeout] has passed, and returns what it found, or null. */
+suspend fun <A : Any> eventuallyFound(
+    timeout: Duration,
+    interval: Duration = 50.milliseconds,
+    find: suspend () -> A?,
+): A? = findUntil(TimeSource.Monotonic.markNow() + timeout, interval, find)
+
+private tailrec suspend fun <A : Any> findUntil(
     deadline: TimeMark,
     interval: Duration,
-    condition: suspend () -> Boolean,
-): Boolean =
-    when {
-        condition() -> true
-        deadline.hasPassedNow() -> false
+    find: suspend () -> A?,
+): A? {
+    val found = find()
+    return when {
+        found != null -> found
+        deadline.hasPassedNow() -> null
         else -> {
             delay(interval)
-            pollUntil(deadline, interval, condition)
+            findUntil(deadline, interval, find)
         }
     }
+}

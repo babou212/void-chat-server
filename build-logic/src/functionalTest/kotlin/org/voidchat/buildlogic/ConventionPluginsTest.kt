@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * Real Gradle builds of the fixture project in src/functionalTest/fixture, which applies the convention
- * plugins and nothing else. Each module there has a build file of one plugins line.
+ * plugins and nothing else. Each module there has a build file of one plugins line, except server/tomcat, which adds
+ * the servlet container a WebFlux service must not have.
  */
 class ConventionPluginsTest {
     @Test
@@ -58,6 +59,35 @@ class ConventionPluginsTest {
 
         assertEquals(TaskOutcome.SUCCESS, result.task(":server:app:test")?.outcome)
         assertPassed(testReport("server/app", "org.voidchat.app.HealthTest"))
+    }
+
+    @Test
+    fun `a WebFlux service with tomcat on its runtime classpath fails check`() {
+        val result = gradle(":server:tomcat:check").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":server:tomcat:noServletContainer")?.outcome)
+        // The message names the artifact and the path that brought it.
+        assertContains(result.output, "org.apache.tomcat.embed:tomcat-embed-core")
+        assertContains(result.output, "project ':server:tomcat' -> org.springframework.boot:spring-boot-starter-tomcat:")
+    }
+
+    @Test
+    fun `the fixture WebFlux service passes noServletContainer`() {
+        val result = gradle(":server:app:noServletContainer").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":server:app:noServletContainer")?.outcome)
+    }
+
+    @Test
+    fun `an MVC fixture service builds and its health test passes`() {
+        val result = gradle(":server:mvc:build", ":runner:printMvcJar").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":server:mvc:test")?.outcome)
+        assertPassed(testReport("server/mvc", "org.voidchat.mvc.HealthTest"))
+        // An MVC service runs Tomcat, so the WebFlux-only check is not part of its build.
+        assertEquals(null, result.task(":server:mvc:noServletContainer"))
+        // Its boot jar is published like a WebFlux service's, for server/e2e.
+        assertContains(result.output, "Resolved: [mvc.jar]")
     }
 
     @Test

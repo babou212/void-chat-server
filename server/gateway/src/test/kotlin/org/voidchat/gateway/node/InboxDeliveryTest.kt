@@ -15,6 +15,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class InboxDeliveryTest {
     private val eventId = UUID.randomUUID()
@@ -42,6 +43,16 @@ class InboxDeliveryTest {
             ).right(),
             delivery,
         )
+    }
+
+    @Test
+    fun `a record's traceparent header comes with its delivery, unless it does not parse`() {
+        val bytes = record().build().toByteArray()
+        val traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+        assertEquals(traceParent, inboxDeliveryOf(bytes, traceParent).getOrNull()?.traceParent)
+        assertNull(inboxDeliveryOf(bytes, "00-not-a-traceparent-01").getOrNull()?.traceParent)
+        assertNull(inboxDeliveryOf(bytes).getOrNull()?.traceParent)
     }
 
     @Test
