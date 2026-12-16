@@ -61,6 +61,15 @@ class ConventionPluginsTest {
     }
 
     @Test
+    fun `another module resolves a service's boot jar, and the jar is built first`() {
+        val result = gradle(":runner:printAppJar").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":server:app:bootJar")?.outcome)
+        // Only the boot jar: not the plain jar, and nothing from the service's runtime classpath.
+        assertContains(result.output, "Resolved: [app.jar]")
+    }
+
+    @Test
     fun `a renumbered field fails the breaking-change check against main, and an added field does not`() {
         git("init", "--quiet", "--initial-branch=main")
         git("add", "--all")

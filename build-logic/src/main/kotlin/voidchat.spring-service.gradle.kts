@@ -1,3 +1,5 @@
+import org.springframework.boot.gradle.tasks.bundling.BootJar
+import org.voidchat.buildlogic.BOOT_JAR_USAGE
 import org.voidchat.buildlogic.catalog
 import org.voidchat.buildlogic.lib
 
@@ -20,4 +22,12 @@ dependencies {
     testImplementation(catalog.lib("spring-boot-starter-test"))
     testImplementation(catalog.lib("spring-boot-starter-webflux-test"))
     testImplementation(catalog.lib("kotlinx-coroutines-test"))
+}
+
+// The boot jar as an artifact of its own, so a module that runs the service as a process (server/e2e) can depend on it
+// through bootJarOf, without touching this project's tasks.
+configurations.consumable("bootJarElements") {
+    description = "The service's boot jar, for modules that run it as a process."
+    attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(BOOT_JAR_USAGE)) }
+    outgoing.artifact(tasks.named<BootJar>("bootJar"))
 }

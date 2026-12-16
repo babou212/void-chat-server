@@ -10,6 +10,7 @@ import io.micrometer.observation.ObservationRegistry
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.AnyNestedCondition
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -26,8 +27,9 @@ import java.time.Clock
 /**
  * Redis for services that put Lettuce on their classpath: a client and a connection per [RedisRole], each qualified
  * with [Redis] and made from that role's URL in [RedisRoleProperties], and on the state role [RedisLeases], a
- * [WorkerIdLease] and a [SnowflakeGenerator]. A role without a URL gets no beans. Connections and clients are closed
- * on shutdown, after the worker lease has given its number back.
+ * [WorkerIdLease] and a [SnowflakeGenerator]. A role without a URL gets no beans. A service that makes no ids sets
+ * `voidchat.ids.enabled` to false, and gets neither the lease nor the generator, so it takes no worker number.
+ * Connections and clients are closed on shutdown, after the worker lease has given its number back.
  */
 @AutoConfiguration
 @ConditionalOnClass(name = ["io.lettuce.core.RedisClient"])
@@ -78,19 +80,28 @@ class RedisAutoConfiguration {
             @Redis(RedisRole.STATE) connection: StatefulRedisConnection<String, String>,
         ): RedisLeases = RedisLeases(connection)
 
-        @Bean
-        @ConditionalOnMissingBean
-        fun workerIdLease(
-            leases: RedisLeases,
-            telemetry: ObjectProvider<LeaseTelemetry>,
-        ): WorkerIdLease = WorkerIdLease(leases, telemetry = telemetry.getIfAvailable { LeaseTelemetry.NONE })
+        /**
+         * Snowflake ids, unless `voidchat.ids.enabled` is false. The lease takes one of the 1,024 worker numbers for the
+         * life of the process, renews it, and holds startup for the takeover grace, so a service that makes no ids
+         * (fanout, gateway) turns it off.
+         */
+        @Configuration(proxyBeanMethods = false)
+        @ConditionalOnBooleanProperty(name = ["voidchat.ids.enabled"], matchIfMissing = true)
+        class Ids {
+            @Bean
+            @ConditionalOnMissingBean
+            fun workerIdLease(
+                leases: RedisLeases,
+                telemetry: ObjectProvider<LeaseTelemetry>,
+            ): WorkerIdLease = WorkerIdLease(leases, telemetry = telemetry.getIfAvailable { LeaseTelemetry.NONE })
 
-        @Bean
-        @ConditionalOnMissingBean
-        fun snowflakeGenerator(
-            workerIds: WorkerIdSource,
-            clock: ObjectProvider<Clock>,
-        ): SnowflakeGenerator = SnowflakeGenerator(workerIds, clock.getIfAvailable { Clock.systemUTC() })
+            @Bean
+            @ConditionalOnMissingBean
+            fun snowflakeGenerator(
+                workerIds: WorkerIdSource,
+                clock: ObjectProvider<Clock>,
+            ): SnowflakeGenerator = SnowflakeGenerator(workerIds, clock.getIfAvailable { Clock.systemUTC() })
+        }
     }
 
     /** Metrics and spans for lease upkeep, when Micrometer is there; without it upkeep is not reported. */

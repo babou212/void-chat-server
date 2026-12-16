@@ -143,11 +143,17 @@ class TestIssuer private constructor(
         /** One issuer for every test in the JVM, so test classes share their Spring contexts. */
         val shared: TestIssuer by lazy { start() }
 
-        /** Generates a key and starts serving its key set on a free loopback port. */
-        fun start(clock: Clock = Clock.systemUTC()): TestIssuer {
+        /**
+         * Generates a key and starts serving its key set on loopback [port], by default a free one. A fixed port is for
+         * running services by hand, whose settings name the issuer's address (server/e2e's devIssuer task).
+         */
+        fun start(
+            clock: Clock = Clock.systemUTC(),
+            port: Int = 0,
+        ): TestIssuer {
             val key = rsaKey()
             val jwkSet = JWKSet(key.toPublicJWK()).toString().encodeToByteArray()
-            val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+            val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
             server.createContext(JWK_SET_PATH) { exchange -> exchange.respondJson(jwkSet) }
             server.start()
             return TestIssuer(server, encoderFor(key), encoderFor(rsaKey()), clock)

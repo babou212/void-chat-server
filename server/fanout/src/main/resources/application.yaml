@@ -1,0 +1,27 @@
+server:
+  port: 8102
+
+spring:
+  application:
+    # Also the consumer group, and part of the dead-letter topics' names.
+    name: fanout
+  kafka:
+    bootstrap-servers: localhost:9092
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8110/oauth2/jwks
+          issuer-uri: http://localhost:8110
+
+voidchat:
+  # fanout makes no ids, so it takes no worker number from the state Redis.
+  ids:
+    enabled: false
+  redis:
+    state:
+      # Lettuce takes the command timeout from the URI. A Redis that does not answer fails the command after two
+      # seconds, and the chassis delivers the event again, instead of the handler waiting for Lettuce's default minute.
+      url: redis://localhost:6379?timeout=2s
+  gateway:
+    inbox-partitions: 128

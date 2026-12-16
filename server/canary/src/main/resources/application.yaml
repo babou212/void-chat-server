@@ -1,0 +1,29 @@
+server:
+  port: 8101
+
+spring:
+  application:
+    name: canary
+  # Defaults for the local infrastructure of deploy/compose.yaml.
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/canary
+    username: voidchat
+    password: voidchat
+  flyway:
+    url: jdbc:postgresql://localhost:5432/canary
+    user: voidchat
+    password: voidchat
+  kafka:
+    bootstrap-servers: localhost:9092
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # identity's address (VOID-018). Until identity runs, a development issuer must serve the key set there.
+          jwk-set-uri: http://localhost:8110/oauth2/jwks
+          issuer-uri: http://localhost:8110
+
+voidchat:
+  redis:
+    state:
+      url: redis://localhost:6379

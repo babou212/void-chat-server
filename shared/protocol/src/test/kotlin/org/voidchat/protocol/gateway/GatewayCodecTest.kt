@@ -11,6 +11,7 @@ import org.voidchat.protocol.Snowflake
 import org.voidchat.protocol.canary.CanaryPingDto
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Instant
 
 class GatewayCodecTest {
     @Test
@@ -191,6 +192,7 @@ class GatewayCodecTest {
                 id = Snowflake.compose(1000, 5, 7),
                 userId = Snowflake(42),
                 text = "she said \"gg\" \\ then\nleft 🎮👾 </script><script>alert(1)</script>",
+                createdAt = Instant.parse("2026-01-01T00:00:01Z"),
             )
 
         val frame = GatewayCodec.dispatch(5, "CANARY_PING", ProtocolJson.encodeToString(CanaryPingDto.serializer(), ping))
