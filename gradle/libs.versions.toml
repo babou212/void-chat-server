@@ -15,6 +15,8 @@ ktlint-plugin = "15.0.1"
 grpc-kotlin = "1.5.0"
 buf-plugin = "0.11.2"
 buf-cli = "1.76.0"
+# Persistent (immutable) collections for gateway session state; not in the Boot BOM.
+kotlinx-collections-immutable = "0.5.2"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -26,6 +28,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 reactor-kotlin-extensions = { module = "io.projectreactor.kotlin:reactor-kotlin-extensions" }
 jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json" }
+kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinx-collections-immutable" }
 micrometer-core = { module = "io.micrometer:micrometer-core" }
 
 spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }

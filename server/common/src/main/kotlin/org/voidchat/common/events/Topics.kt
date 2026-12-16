@@ -41,6 +41,9 @@ object Topics {
     /** Key: channel or user id. Written directly by messaging and voice; may lose records. */
     const val EPHEMERAL_EVENTS = "ephemeral.events"
 
-    /** Key: none required. Written by the canary service, through the outbox (shared/proto's canary contract). */
+    /**
+     * Key: user id. Written by the canary service, through the outbox. Not in the spec's table: it carries the step-0
+     * spine's ping and, later, the send-to-deliver probe.
+     */
     const val CANARY_EVENTS = "canary.events"
 }

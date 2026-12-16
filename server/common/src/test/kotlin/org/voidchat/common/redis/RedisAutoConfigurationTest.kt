@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.context.ApplicationContext
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.DockerImageName
@@ -42,6 +43,7 @@ class RedisAutoConfigurationTest {
     private val stateUrl = TestInfra.endpoints.redisUrl()
     private val runner = ApplicationContextRunner().withConfiguration(AutoConfigurations.of(RedisAutoConfiguration::class.java))
     private val bothRoles = runner.withPropertyValues("voidchat.redis.cache.url=$cacheUrl", "voidchat.redis.state.url=$stateUrl")
+    private val stateOnly = runner.withPropertyValues("voidchat.redis.state.url=$stateUrl")
 
     @Test
     fun `leases land on the state instance and nothing is written to the cache one`() {
@@ -99,6 +101,26 @@ class RedisAutoConfigurationTest {
         runner.withPropertyValues("voidchat.redis.cache.url=$cacheUrl").run { context ->
             assertNull(context.startupFailure)
             assertEquals(listOf("redisClientResources", "cacheRedisClient", "cacheRedisConnection"), BEANS.filter(context::containsBean))
+        }
+    }
+
+    @Test
+    fun `a service makes ids unless it says otherwise`() {
+        stateOnly.run { context ->
+            assertNull(context.startupFailure)
+            assertEquals(mapOf("RedisLeases" to 1, "WorkerIdLease" to 1, "SnowflakeGenerator" to 1), idBeans(context))
+        }
+    }
+
+    @Test
+    fun `voidchat ids enabled set to false leaves out the worker lease and the id generator, but not the leases`() {
+        stateOnly.withPropertyValues("voidchat.ids.enabled=false").run { context ->
+            assertNull(context.startupFailure)
+            assertEquals(mapOf("RedisLeases" to 1, "WorkerIdLease" to 0, "SnowflakeGenerator" to 0), idBeans(context))
+            assertEquals(
+                listOf("redisClientResources", "stateRedisClient", "stateRedisConnection", "redisLeases"),
+                BEANS.filter(context::containsBean),
+            )
         }
     }
 
@@ -167,6 +189,11 @@ class RedisAutoConfigurationTest {
         @JvmStatic
         @AfterAll
         fun stopCacheRedis() = cacheRedis.stop()
+
+        /** How many beans [context] has of the leases, the worker lease and the id generator, by type. */
+        private fun idBeans(context: ApplicationContext): Map<String, Int> =
+            listOf(RedisLeases::class.java, WorkerIdLease::class.java, SnowflakeGenerator::class.java)
+                .associate { type -> type.simpleName to context.getBeanNamesForType(type).size }
 
         /** The run id of the server behind [connection]: unique to each Redis server. */
         private fun serverId(connection: StatefulRedisConnection<String, String>): String =
