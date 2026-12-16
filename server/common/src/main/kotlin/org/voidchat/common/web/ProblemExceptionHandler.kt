@@ -26,7 +26,7 @@ class ProblemExceptionHandler :
     ): Mono<Void> {
         if (exchange.response.isCommitted) return Mono.error(ex)
         val problem = problemOf(ex)
-        if (problem.status >= SERVER_ERROR && ex !is ProblemException) {
+        if (isUnexpected(ex, problem)) {
             log.error(
                 "Request {} {} {} failed with {}",
                 exchange.requestId(),
@@ -44,7 +44,6 @@ class ProblemExceptionHandler :
     companion object {
         /** Before Boot's default error handler (-1) and Spring's `WebFluxResponseStatusExceptionHandler` (0). */
         const val ORDER: Int = -2
-        private const val SERVER_ERROR = 500
     }
 }
 

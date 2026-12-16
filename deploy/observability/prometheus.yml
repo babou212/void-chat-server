@@ -1,0 +1,21 @@
+# Prometheus of the observability profile: scrapes the services running on the host, on their default ports. Edge
+# serves its actuator on its management port, 8081, never on the public one.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: voidchat
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+        labels:
+          service: edge
+      - targets: ["host.docker.internal:8090"]
+        labels:
+          service: gateway
+      - targets: ["host.docker.internal:8101"]
+        labels:
+          service: canary
+      - targets: ["host.docker.internal:8102"]
+        labels:
+          service: fanout

@@ -22,20 +22,27 @@ class Inbox(
     /**
      * Writes [record] to the partition of each of [nodes], which is the node's slot, without a key, and returns once
      * Kafka has acknowledged every write. A failed write throws, so the event is handled again: the nodes already
-     * written then get the record twice, and drop the second by its event id.
+     * written then get the record twice, and drop the second by its event id. The writes are one span
+     * ([FanoutTelemetry.publishing]), and each record carries its traceparent, so delivery on the nodes continues the
+     * event's trace.
      */
     suspend fun write(
         record: InboxRecord,
         nodes: Set<NodeRef>,
     ) {
         val value = record.toByteArray()
-        // Every send is under way before the first acknowledgement is awaited.
-        nodes
-            .map { node -> producer.sendAcknowledged(ProducerRecord<ByteArray?, ByteArray>(Topics.GATEWAY_INBOX, node.slot, null, value)) }
-            .forEach { acknowledged ->
-                acknowledged.await()
-                telemetry.written(record.type)
-            }
+        telemetry.publishing { headers ->
+            // Every send is under way before the first acknowledgement is awaited.
+            nodes
+                .map { node ->
+                    producer.sendAcknowledged(
+                        ProducerRecord<ByteArray?, ByteArray>(Topics.GATEWAY_INBOX, node.slot, null, null, value, headers),
+                    )
+                }.forEach { acknowledged ->
+                    acknowledged.await()
+                    telemetry.written(record.type)
+                }
+        }
     }
 
     /** Closes the producer, waiting a bounded time for sends still under way, so a broker that is gone cannot hold up shutdown. */

@@ -30,6 +30,18 @@ tasks.named("ktlintMainSourceSetFormat") {
 /** A plugin alias from the catalog as the Maven coordinates of its marker artifact. */
 fun plugin(alias: Provider<PluginDependency>): Provider<String> = alias.map { "${it.pluginId}:${it.pluginId}.gradle.plugin:${it.version}" }
 
+// Unit tests of the plugins' pure rules, such as the servlet-container verdict, without a Gradle build.
+dependencies {
+    testImplementation(platform(libs.spring.boot.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kotlin.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
 // Functional tests: real Gradle builds of a small fixture project that applies the convention plugins.
 val functionalTest: SourceSet = sourceSets.create("functionalTest")
 

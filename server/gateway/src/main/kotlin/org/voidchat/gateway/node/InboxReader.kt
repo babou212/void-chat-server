@@ -21,12 +21,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.slf4j.LoggerFactory
 import org.springframework.context.SmartLifecycle
 import org.voidchat.common.events.Topics
+import org.voidchat.common.observability.TRACE_PARENT_HEADER
 import org.voidchat.common.redis.NodeRef
 import org.voidchat.gateway.GatewayTelemetry
 import java.util.concurrent.Executors
@@ -224,7 +226,7 @@ class InboxReader(
                 val polled = Either.catch { consumer.poll(POLL_TIMEOUT.toJavaDuration()) }
                 when (polled) {
                     is Either.Right -> {
-                        polled.value.forEach { record -> handle(record.value()) }
+                        polled.value.forEach { record -> handle(record) }
                         read(consumer, current, 0)
                     }
 
@@ -279,8 +281,15 @@ class InboxReader(
                 request.done.complete(Unit)
             }
 
-    private suspend fun handle(value: ByteArray?) =
-        inboxDeliveryOf(value).fold(
+    private suspend fun handle(record: ConsumerRecord<ByteArray, ByteArray>) =
+        inboxDeliveryOf(
+            record.value(),
+            record
+                .headers()
+                .lastHeader(TRACE_PARENT_HEADER)
+                ?.value()
+                ?.decodeToString(),
+        ).fold(
             ifLeft = { error ->
                 telemetry.unparseableRecord()
                 log.warn("Skipped an inbox record that could not be read: {}", error)

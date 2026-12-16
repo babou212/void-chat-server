@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package voidchat.testing.v1;
+
+option java_multiple_files = true;
+option java_package = "org.voidchat.proto.testing.v1";
+
+// A service only tests use, to exercise the gRPC chassis: authentication, caller metadata, deadlines, retries,
+// the circuit breaker, domain errors and tracing. It is not a contract between services.
+service ProbeService {
+  // Returns the text, and the trace id of the server's current span.
+  rpc Echo(EchoRequest) returns (EchoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Answers after the given time.
+  rpc Sleep(SleepRequest) returns (SleepResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Has a side effect, so the client never retries it.
+  rpc Record(RecordRequest) returns (RecordResponse);
+  // Fails with the domain error the request names.
+  rpc Fail(FailRequest) returns (FailResponse);
+  // Needs a scope beyond internal; answers as Echo does.
+  rpc Elevated(ElevatedRequest) returns (ElevatedResponse);
+}
+
+message EchoRequest {
+  string text = 1;
+}
+
+message EchoResponse {
+  string text = 1;
+  // Hex trace id of the span the server handled the call in, empty without tracing.
+  string trace_id = 2;
+}
+
+message ElevatedRequest {
+  string text = 1;
+}
+
+message ElevatedResponse {
+  string text = 1;
+}
+
+message SleepRequest {
+  int64 millis = 1;
+}
+
+message SleepResponse {}
+
+message RecordRequest {
+  string text = 1;
+}
+
+message RecordResponse {}
+
+message FailRequest {
+  // Which error: the test codec's code for it.
+  string kind = 1;
+  int64 id = 2;
+}
+
+message FailResponse {}

@@ -17,6 +17,12 @@ const val API_SCOPE: String = "api"
 /** The authority [API_SCOPE] becomes. */
 const val API_AUTHORITY: String = "SCOPE_$API_SCOPE"
 
+/**
+ * The actuator paths open to everyone, on both web stacks: edge never routes `/actuator`, so only the cluster reaches
+ * them.
+ */
+val OPEN_ACTUATOR_PATHS: List<String> = listOf("/actuator/health", "/actuator/health/**", "/actuator/prometheus")
+
 /** The audience of tokens for the REST API, which every service requires unless it configures another. */
 const val API_AUDIENCE: String = "voidchat-api"
 
@@ -41,8 +47,13 @@ fun voidChatAuthoritiesConverter(): Converter<Jwt, Collection<GrantedAuthority>>
 
 /** Turns a verified token into the request's authentication, with [voidChatAuthoritiesConverter]'s authorities. */
 fun voidChatJwtAuthenticationConverter(): ReactiveJwtAuthenticationConverterAdapter =
-    ReactiveJwtAuthenticationConverterAdapter(
-        JwtAuthenticationConverter().apply { setJwtGrantedAuthoritiesConverter(voidChatAuthoritiesConverter()) },
-    )
+    ReactiveJwtAuthenticationConverterAdapter(voidChatServletJwtAuthenticationConverter())
+
+/**
+ * The same conversion for the servlet stack (identity): a verified token becomes the request's authentication, with
+ * [voidChatAuthoritiesConverter]'s authorities. The reactive converter adapts this one.
+ */
+fun voidChatServletJwtAuthenticationConverter(): JwtAuthenticationConverter =
+    JwtAuthenticationConverter().apply { setJwtGrantedAuthoritiesConverter(voidChatAuthoritiesConverter()) }
 
 private const val ROLE_PREFIX = "ROLE_"

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.runBlocking
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.context.SmartLifecycle
+import org.springframework.core.PropagationContextElement
 import org.springframework.kafka.KafkaException
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
@@ -114,13 +115,17 @@ private fun container(
  * Runs the handler on the container's consumer thread, a thread of its own rather than an event loop, so a record
  * is done before the next one of its partition starts. A Left goes to the dead letters, which counts as done; an
  * exception goes to the container's error handler, which retries.
+ *
+ * The handler's coroutine carries the delivery's thread-local context (Spring's [PropagationContextElement]): the
+ * container's observation, a span that continues the trace of the record's traceparent header, stays current on any
+ * thread the handler resumes on, so an event it appends to the outbox carries that trace on.
  */
 private fun EventHandler<*>.listener(
     recoverer: ConsumerRecordRecoverer,
     telemetry: TopicTelemetry,
 ): MessageListener<ByteArray, ByteArray> =
     MessageListener { record ->
-        runBlocking(CoroutineName("consumer $topic")) { consume(record) }.fold(
+        runBlocking(CoroutineName("consumer $topic") + PropagationContextElement()) { consume(record) }.fold(
             { reason ->
                 recoverer.accept(record, reason.toException())
                 telemetry.deadLettered(reason)

@@ -67,16 +67,20 @@ private fun ServerWebExchange.holdingCompletion(): ServerWebExchange =
             },
         ).build()
 
-private val UNAUTHENTICATED =
+/** 401 `unauthenticated`: the request carries no bearer token. Shared with the servlet entry point. */
+internal val UNAUTHENTICATED =
     Problem(HttpStatus.UNAUTHORIZED.value(), CommonErrorCodes.UNAUTHENTICATED, "This request needs a bearer token.")
 
-private val INVALID_TOKEN =
+/** 401 `invalid_token`: the token is malformed, expired or not ours. */
+internal val INVALID_TOKEN =
     Problem(HttpStatus.UNAUTHORIZED.value(), CommonErrorCodes.INVALID_TOKEN, "The access token is invalid or has expired.")
 
-private val INVALID_REQUEST =
+/** 400 `invalid_request`: the request carries its token more than once. */
+internal val INVALID_REQUEST =
     Problem(HttpStatus.BAD_REQUEST.value(), CommonErrorCodes.INVALID_REQUEST, "The request must carry exactly one bearer token.")
 
-private val INSUFFICIENT_SCOPE =
+/** 403 `insufficient_scope`: the token does not grant the scope the route needs. Shared with the servlet handler. */
+internal val INSUFFICIENT_SCOPE =
     Problem(
         HttpStatus.FORBIDDEN.value(),
         CommonErrorCodes.INSUFFICIENT_SCOPE,

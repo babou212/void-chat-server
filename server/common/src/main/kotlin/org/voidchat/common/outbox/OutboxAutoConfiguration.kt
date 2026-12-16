@@ -28,7 +28,8 @@ import java.time.Clock
 /**
  * Runs an [OutboxRelay] in a service that has a Postgres database through R2DBC and Kafka, unless
  * `voidchat.outbox.enabled` is false. The producer takes its connection and security settings from
- * `spring.kafka.*` (and Boot's Kafka connection details), with the relay's own settings on top.
+ * `spring.kafka.*` (and Boot's Kafka connection details), with the relay's own settings on top. Beside it, an
+ * [OutboxBacklogSampler] reports the backlog.
  */
 @AutoConfiguration(after = [R2dbcAutoConfiguration::class, KafkaAutoConfiguration::class])
 @ConditionalOnClass(DatabaseClient::class, PostgresqlConnectionFactory::class, KafkaProducer::class, KafkaConfigBuilder::class)
@@ -36,6 +37,33 @@ import java.time.Clock
 @ConditionalOnBooleanProperty(name = ["voidchat.outbox.enabled"], matchIfMissing = true)
 @EnableConfigurationProperties(OutboxProperties::class, KafkaProperties::class)
 class OutboxAutoConfiguration {
+    /** The relay's metrics and spans, shared by the relay and the backlog sampler. */
+    @Bean
+    @ConditionalOnMissingBean
+    fun outboxTelemetry(
+        meterRegistry: ObjectProvider<MeterRegistry>,
+        observationRegistry: ObjectProvider<ObservationRegistry>,
+    ): OutboxTelemetry =
+        OutboxTelemetry(
+            meterRegistry.getIfUnique { CompositeMeterRegistry() },
+            observationRegistry.getIfUnique { ObservationRegistry.NOOP },
+        )
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun outboxBacklogSampler(
+        connectionFactory: ConnectionFactory,
+        settings: OutboxProperties,
+        telemetry: OutboxTelemetry,
+        clock: ObjectProvider<Clock>,
+    ): OutboxBacklogSampler =
+        OutboxBacklogSampler(
+            DatabaseClient.create(connectionFactory),
+            settings.backlogInterval,
+            telemetry,
+            clock.getIfUnique { Clock.systemUTC() },
+        )
+
     @Bean
     @ConditionalOnMissingBean
     fun outboxRelay(
@@ -43,8 +71,7 @@ class OutboxAutoConfiguration {
         kafkaProperties: KafkaProperties,
         kafkaConnectionDetails: ObjectProvider<KafkaConnectionDetails>,
         settings: OutboxProperties,
-        meterRegistry: ObjectProvider<MeterRegistry>,
-        observationRegistry: ObjectProvider<ObservationRegistry>,
+        telemetry: OutboxTelemetry,
         clock: ObjectProvider<Clock>,
     ): OutboxRelay =
         outboxRelay(
@@ -56,11 +83,7 @@ class OutboxAutoConfiguration {
                     .withConnectionDetails(kafkaConnectionDetails.getIfAvailable())
                     .build(),
             settings = settings,
-            telemetry =
-                OutboxTelemetry(
-                    meterRegistry.getIfUnique { CompositeMeterRegistry() },
-                    observationRegistry.getIfUnique { ObservationRegistry.NOOP },
-                ),
+            telemetry = telemetry,
             clock = clock.getIfUnique { Clock.systemUTC() },
         )
 }

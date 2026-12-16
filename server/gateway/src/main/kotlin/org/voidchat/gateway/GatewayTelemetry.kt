@@ -5,6 +5,8 @@ import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.observation.Observation
 import io.micrometer.observation.ObservationRegistry
+import io.micrometer.observation.transport.Kind
+import org.voidchat.common.observability.continuingTrace
 import org.voidchat.gateway.node.InboxOutcome
 import java.util.function.Supplier
 
@@ -20,8 +22,10 @@ import java.util.function.Supplier
  * - `voidchat.gateway.sessions.expired` and `voidchat.gateway.routes.removed`: sessions the expiry sweep removed, and
  *   the route entries it removed with them.
  * - `voidchat.gateway.closes`, tagged `code`: sockets the server closed, by close code.
- * - an observation `voidchat.gateway.inbox.record` around each inbox record the node handles, tagged with its
- *   `outcome`, and one `voidchat.gateway.sweep` around each expiry sweep; each becomes a span when tracing is on.
+ * - an observation `voidchat.gateway.deliver` around each inbox record the node handles, tagged with its `outcome`:
+ *   a consumer span that continues the trace of the record's traceparent header, so it ends the trace of the change
+ *   that caused the event; and one `voidchat.gateway.sweep` around each expiry sweep. Each becomes a span when
+ *   tracing is on.
  *
  * Slot lease rounds are reported through the chassis's `LeaseTelemetry` under the lease `gateway-slot`.
  */
@@ -90,15 +94,18 @@ class GatewayTelemetry(
 
     fun closed(code: Int) = meters.counter(CLOSES, CODE_TAG, code.toString()).increment()
 
-    /** Observes [handle], the handling of one inbox record whose [outcome] is already decided; a duplicate is counted. */
-    fun <A> inboxRecord(
+    /**
+     * Observes [handle], the delivery of one inbox record whose [outcome] is already decided, in the trace
+     * [traceParent] names, if any; a duplicate is counted.
+     */
+    fun <A> deliver(
         outcome: InboxOutcome,
+        traceParent: String?,
         handle: () -> A,
     ): A {
         if (outcome == InboxOutcome.DUPLICATE) duplicates.increment()
         return Observation
-            .createNotStarted(INBOX_RECORD, observations)
-            .contextualName("gateway inbox record")
+            .createNotStarted(DELIVER, { continuingTrace(traceParent, Kind.CONSUMER) }, observations)
             .lowCardinalityKeyValue(OUTCOME_TAG, outcome.tag)
             .observe(Supplier { handle() })
     }
@@ -123,7 +130,7 @@ class GatewayTelemetry(
         const val SESSIONS = "voidchat.gateway.sessions"
         const val CONNECTIONS = "voidchat.gateway.connections"
         const val CLOSES = "voidchat.gateway.closes"
-        const val INBOX_RECORD = "voidchat.gateway.inbox.record"
+        const val DELIVER = "voidchat.gateway.deliver"
         const val SWEEP = "voidchat.gateway.sweep"
         const val CODE_TAG = "code"
         const val OUTCOME_TAG = "outcome"

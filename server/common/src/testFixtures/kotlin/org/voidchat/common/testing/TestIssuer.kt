@@ -15,6 +15,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import org.springframework.test.context.DynamicPropertyRegistry
+import org.voidchat.common.grpc.INTERNAL_AUDIENCE
+import org.voidchat.common.grpc.INTERNAL_SCOPE
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Clock
@@ -121,6 +123,15 @@ class TestIssuer private constructor(
 
     /** A token whose subject is [subject], such as one that is not a user id. */
     fun tokenWithSubject(subject: String): String = sign(claims(1).copy(subject = subject))
+
+    /**
+     * A service token, as identity issues one to a service with the client credentials grant: its subject is the
+     * service's [clientId], its audience [INTERNAL_AUDIENCE] and its scopes [scopes].
+     */
+    fun serviceToken(
+        clientId: String = "svc-test",
+        scopes: List<String> = listOf(INTERNAL_SCOPE),
+    ): String = sign(claims(1, scopes).copy(subject = clientId, audience = listOf(INTERNAL_AUDIENCE)))
 
     /** Stops serving the key set. */
     override fun close() = server.stop(0)

@@ -21,7 +21,23 @@ class ComposeTest {
 
     @Test
     fun `uses the same image tags as the test fixtures`() {
-        assertEquals(Images.byComposeService, composeImages(composeFile.readText()))
+        assertEquals(Images.byComposeService, composeImages(composeFile.readText(), profile = null))
+    }
+
+    @Test
+    fun `the observability profile stays out of a default up, and pins its image tags`() {
+        val project = "voidchat-test-${UUID.randomUUID().toString().take(8)}"
+
+        val byDefault = compose(project, emptyMap(), "config", "--services")
+        val withProfile = compose(project, emptyMap(), "--profile", OBSERVABILITY, "config", "--services")
+
+        assertEquals(0, byDefault.exitCode, byDefault.output)
+        assertEquals(0, withProfile.exitCode, withProfile.output)
+        assertEquals(Images.byComposeService.keys, byDefault.services())
+        val images = composeImages(composeFile.readText(), profile = OBSERVABILITY)
+        assertEquals(setOf("otel-collector", "prometheus", "tempo", "grafana"), images.keys)
+        assertEquals(Images.byComposeService.keys + images.keys, withProfile.services())
+        assertEquals(emptyMap(), images.filterValues { !isPinned(it) }, "Images without a pinned version")
     }
 
     @Test
@@ -66,7 +82,10 @@ class ComposeTest {
     private data class Run(
         val exitCode: Int,
         val output: String,
-    )
+    ) {
+        /** The output as a set of service names, one per line. */
+        fun services(): Set<String> = output.lines().filter(String::isNotBlank).toSet()
+    }
 
     private fun compose(
         project: String,
@@ -94,11 +113,27 @@ class ComposeTest {
         private val SERVICE_DATABASES =
             listOf("canary", "identity", "user", "guild", "messaging", "media", "notification", "moderation", "apps")
 
-        /** Service name to image, read from a compose file. */
+        /** The profile of the observability stack. */
+        private const val OBSERVABILITY = "observability"
+
+        /**
+         * Service name to image, read from a compose file: the services of [profile], or with a null [profile] the
+         * services a plain `up` starts, which have none.
+         */
         @Suppress("UNCHECKED_CAST")
-        fun composeImages(yaml: String): Map<String, String> {
+        fun composeImages(
+            yaml: String,
+            profile: String?,
+        ): Map<String, String> {
             val services = (Yaml().load<Map<String, Any>>(yaml)["services"] as Map<String, Map<String, Any>>)
-            return services.mapValues { (_, service) -> service.getValue("image").toString() }
+            return services
+                .filterValues { service -> (service["profiles"] as? List<String>).orEmpty() == listOfNotNull(profile) }
+                .mapValues { (_, service) -> service.getValue("image").toString() }
         }
+
+        /** Whether [image] names a release by its full version, as `grafana/tempo:2.10.11` does, rather than `latest` or a major version. */
+        fun isPinned(image: String): Boolean = PINNED.matches(image)
+
+        private val PINNED = Regex("[^:@\\s]+:v?\\d+\\.\\d+\\.\\d+")
     }
 }

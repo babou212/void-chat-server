@@ -27,6 +27,13 @@ dependencies {
     // also have actuator: with Micrometer present but not actuator's metrics module, Boot's WebFlux observation
     // auto-configuration fails at startup (MetricsProperties not found). voidchat.spring-service adds actuator.
     api(libs.micrometer.core)
+    // Observability (VOID-011): the outbox reads the current span through OpenTelemetry's API, and the log context
+    // and the consumers carry thread-local context (MDC, the current observation) with Micrometer's
+    // context-propagation. Every service has both through spring-boot-starter-opentelemetry.
+    implementation(libs.opentelemetry.api)
+    implementation(libs.context.propagation)
+    // The health indicators are actuator's; every service has actuator.
+    compileOnly(libs.spring.boot.starter.actuator)
 
     // Optional stacks. Each auto-configuration here is conditional on its classes, and a service brings the starters
     // it uses: a service without a database must not get R2DBC, whose auto-configuration fails without a URL.
@@ -34,9 +41,22 @@ dependencies {
     compileOnly(libs.r2dbc.postgresql)
     compileOnly(libs.spring.boot.starter.flyway)
     compileOnly(libs.spring.boot.starter.kafka)
-    // The REST chassis is reactive; identity, the one servlet service, gets its own (VOID-103).
+    // The REST chassis, for reactive services and for identity, the one servlet service (VOID-103). Each half loads only
+    // in its own kind of application. Spring MVC (and its Tomcat) and JDBC stay compile-only: a WebFlux service's runtime
+    // classpath must hold no servlet container, which voidchat.spring-service checks.
     compileOnly(libs.spring.boot.starter.webflux)
+    compileOnly(libs.spring.boot.starter.webmvc)
+    compileOnly(libs.spring.boot.starter.jdbc)
     compileOnly(libs.lettuce.core)
+    // The gRPC chassis (VOID-009): a service that serves or calls gRPC brings the starter it needs, and a caller
+    // also spring-boot-starter-security-oauth2-client and resilience4j.
+    compileOnly(libs.spring.boot.starter.grpc.server)
+    compileOnly(libs.spring.boot.starter.grpc.client)
+    compileOnly(libs.grpc.protobuf)
+    compileOnly(libs.grpc.kotlin.stub)
+    compileOnly(libs.spring.boot.starter.security.oauth2.client)
+    compileOnly(libs.resilience4j.circuitbreaker)
+    compileOnly(libs.resilience4j.micrometer)
 
     // Test fixtures: the shared Postgres, Kafka and Redis containers and helpers around them.
     testFixturesApi(libs.testcontainers)
@@ -71,6 +91,19 @@ dependencies {
     testImplementation(libs.postgresql)
     testImplementation(libs.lettuce.core)
     testImplementation(libs.snakeyaml)
+    // The gRPC chassis tests: an in-process server and client with the probe service from shared/proto's fixtures,
+    // and tracing through Micrometer's OpenTelemetry bridge into an in-memory exporter (test-only until VOID-011).
+    testImplementation(testFixtures(project(":shared:proto")))
+    testImplementation(libs.spring.boot.starter.grpc.server)
+    testImplementation(libs.spring.boot.starter.grpc.client)
+    testImplementation(libs.spring.boot.grpc.test)
+    testImplementation(libs.grpc.inprocess)
+    testImplementation(libs.spring.boot.starter.security.oauth2.client)
+    testImplementation(libs.resilience4j.circuitbreaker)
+    testImplementation(libs.resilience4j.micrometer)
+    testImplementation(libs.spring.boot.micrometer.tracing.opentelemetry)
+    testImplementation(libs.micrometer.tracing.bridge.otel)
+    testImplementation(libs.opentelemetry.sdk.testing)
 }
 
 tasks.test {

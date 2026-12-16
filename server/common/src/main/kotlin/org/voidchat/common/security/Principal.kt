@@ -12,6 +12,7 @@ import org.springframework.security.core.context.ReactiveSecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtClaimNames
 import org.voidchat.common.web.CommonErrorCodes
+import org.voidchat.common.web.ProblemException
 import org.voidchat.common.web.problem
 import org.voidchat.protocol.Snowflake
 
@@ -45,6 +46,10 @@ sealed interface PrincipalError {
         override val claim: String,
     ) : PrincipalError
 }
+
+/** The 401 `invalid_token` problem a request whose token has [this] malformed claim is refused with. Pure. */
+fun PrincipalError.toProblem(): ProblemException =
+    problem(HttpStatus.UNAUTHORIZED, CommonErrorCodes.INVALID_TOKEN, "The access token's $claim claim is malformed.")
 
 /** The names of the claims identity puts in access tokens (VOID-019, VOID-090) beyond the registered ones. */
 object VoidChatClaims {
@@ -91,9 +96,7 @@ fun principalOf(claims: Map<String, Any?>): Either<PrincipalError, Principal> =
 suspend fun currentPrincipal(): Principal {
     val authentication = ReactiveSecurityContextHolder.getContext().awaitSingleOrNull()?.authentication
     val jwt = checkNotNull(authentication?.principal as? Jwt) { "currentPrincipal() needs a request authenticated with a bearer token" }
-    return jwt.toPrincipal().getOrElse { error ->
-        throw problem(HttpStatus.UNAUTHORIZED, CommonErrorCodes.INVALID_TOKEN, "The access token's ${error.claim} claim is malformed.")
-    }
+    return jwt.toPrincipal().getOrElse { throw it.toProblem() }
 }
 
 private fun Raise<PrincipalError>.optionalString(

@@ -301,7 +301,7 @@ class GatewayNode(
         delivery: InboxDelivery,
     ): Actor {
         val delivered = actor.state.deliver(delivery)
-        return telemetry.inboxRecord(delivered.outcome()) {
+        return telemetry.deliver(delivered.outcome(), delivery.traceParent) {
             delivered.fold(ifLeft = { actor }, ifRight = { transition -> apply(queues, actor, transition) })
         }
     }
